@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ObscuraLens v2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand-mark">O</div>
+        <div>
+          <h1>ObscuraLens</h1>
+          <p>Threat Review Console</p>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-link active" data-view="dashboard">Dashboard</button>
+        <button class="nav-link" data-view="history">History</button>
+        <button class="nav-link" data-view="trusted">Trusted Domains</button>
+        <button class="nav-link" data-view="settings">Settings</button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="mini-card">
+          <span class="mini-label">Mode</span>
+          <strong>Manual Review</strong>
+          <p>Paste text and HTML for explainable inspection.</p>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <span class="topbar-kicker">Security Workspace</span>
+          <h2 id="viewTitle">Dashboard</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="loadExampleTop" class="btn btn-soft">Load Example</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <section class="view active" id="dashboardView">
+          <section class="hero-grid">
+            <div class="hero-panel">
+              <span class="section-kicker">Overview</span>
+              <h3>Professional manual phishing review in a calmer workspace</h3>
+              <p>
+                Review suspicious URLs, page copy, and raw HTML in one place.
+                ObscuraLens highlights risky patterns like credential prompts,
+                impersonation signals, payment requests, and malicious form fields.
+              </p>
+            </div>
+
+            <div class="hero-stat-card">
+              <span class="stat-label">Latest Score</span>
+              <div class="stat-value" id="heroLatestScore">--</div>
+              <p class="stat-note" id="heroLatestLevel">No scan yet</p>
+            </div>
+
+            <div class="hero-stat-card">
+              <span class="stat-label">History Count</span>
+              <div class="stat-value" id="heroHistoryCount">0</div>
+              <p class="stat-note">Stored in your browser locally</p>
+            </div>
+          </section>
+
+          <section class="dashboard-grid">
+            <section class="card input-card">
+              <div class="card-header">
+                <div>
+                  <span class="section-kicker">Input</span>
+                  <h3>Analyze Suspicious Content</h3>
+                </div>
+                <span class="pill">Manual Entry</span>
+              </div>
+
+              <form id="analyzeForm">
+                <div class="field-group">
+                  <label for="url">URL</label>
+                  <input type="text" id="url" placeholder="https://example.com" />
+                </div>
+
+                <div class="field-group">
+                  <label for="text">Website Text</label>
+                  <textarea id="text" rows="8" placeholder="Paste suspicious website text"></textarea>
+                </div>
+
+                <div class="field-group">
+                  <label for="html">Raw HTML</label>
+                  <textarea id="html" rows="10" placeholder="Paste raw HTML source"></textarea>
+                </div>
+
+                <div class="field-group">
+                  <label for="note">Case Note</label>
+                  <input type="text" id="note" placeholder="Optional internal note" />
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Analyze</button>
+                  <button type="button" id="loadExample" class="btn btn-soft">Load Example</button>
+                  <button type="button" id="clearForm" class="btn btn-ghost">Clear</button>
+                </div>
+              </form>
+            </section>
+
+            <section class="card result-card">
+              <div class="card-header">
+                <div>
+                  <span class="section-kicker">Result</span>
+                  <h3>Risk Assessment</h3>
+                </div>
+              </div>
+
+              <div id="emptyState" class="empty-state">
+                <div class="empty-icon">○</div>
+                <h4>No analysis yet</h4>
+                <p>Run a scan to view the score, findings, and recommended action.</p>
+              </div>
+
+              <div id="resultContent" class="hidden">
+                <div class="result-overview">
+                  <div class="score-panel">
+                    <div class="ring-wrap">
+                      <svg class="score-ring" viewBox="0 0 120 120">
+                        <circle class="ring-bg" cx="60" cy="60" r="48"></circle>
+                        <circle class="ring-progress" id="ringProgress" cx="60" cy="60" r="48"></circle>
+                      </svg>
+                      <div class="ring-center">
+                        <div id="scoreValue" class="score-number">0</div>
+                        <div class="score-subtext">out of 100</div>
+                      </div>
+                    </div>
+                    <div id="riskBadge" class="risk-badge low">Low</div>
+                  </div>
+
+                  <div class="result-meta">
+                    <div class="meta-box">
+                      <span class="meta-label">URL</span>
+                      <span class="meta-value" id="resultUrl">-</span>
+                    </div>
+                    <div class="meta-box">
+                      <span class="meta-label">Host</span>
+                      <span class="meta-value" id="resultHost">-</span>
+                    </div>
+                    <div class="meta-box">
+                      <span class="meta-label">Confidence</span>
+                      <span class="meta-value" id="resultConfidence">-</span>
+                    </div>
+                    <div class="meta-box">
+                      <span class="meta-label">Analyzed At</span>
+                      <span class="meta-value" id="resultDate">-</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="info-block">
+                  <h4>Summary</h4>
+                  <p id="resultSummary"></p>
+                </div>
+
+                <div class="info-block">
+                  <h4>Recommended Action</h4>
+                  <p id="resultAction"></p>
+                </div>
+
+                <div class="info-block">
+                  <h4>Triggered Signals</h4>
+                  <ul id="signalsList" class="signal-list"></ul>
+                </div>
+
+                <div class="inline-actions">
+                  <button id="saveTrustedBtn" class="btn btn-soft" type="button">Save Host as Trusted</button>
+                </div>
+              </div>
+            </section>
+          </section>
+        </section>
+
+        <section class="view" id="historyView">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <span class="section-kicker">Stored Results</span>
+                <h3>Scan History</h3>
+              </div>
+              <button id="clearHistoryBtn" class="btn btn-ghost">Clear History</button>
+            </div>
+
+            <div id="historyList" class="stack-list"></div>
+          </section>
+        </section>
+
+        <section class="view" id="trustedView">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <span class="section-kicker">Allowlist</span>
+                <h3>Trusted Domains</h3>
+              </div>
+            </div>
+
+            <form id="trustedForm" class="inline-form">
+              <input type="text" id="trustedDomainInput" placeholder="example.com" />
+              <input type="text" id="trustedDomainNote" placeholder="Optional note" />
+              <button type="submit" class="btn btn-primary">Add Domain</button>
+            </form>
+
+            <div id="trustedList" class="stack-list"></div>
+          </section>
+        </section>
+
+        <section class="view" id="settingsView">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <span class="section-kicker">Preferences</span>
+                <h3>Settings</h3>
+              </div>
+            </div>
+
+            <div class="settings-grid">
+              <label class="toggle-row">
+                <span>Save scan history automatically</span>
+                <input type="checkbox" id="autoSaveHistory" checked />
+              </label>
+
+              <label class="toggle-row">
+                <span>Show timestamps in local format</span>
+                <input type="checkbox" id="localTimeToggle" checked />
+              </label>
+            </div>
+
+            <div class="info-block compact">
+              <h4>Storage</h4>
+              <p>
+                This version stores history, trusted domains, and settings in your browser using localStorage.
+              </p>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
