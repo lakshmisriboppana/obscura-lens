@@ -44,6 +44,8 @@ const resultSummary = document.getElementById("resultSummary");
 const resultAction = document.getElementById("resultAction");
 const signalsList = document.getElementById("signalsList");
 const saveTrustedBtn = document.getElementById("saveTrustedBtn");
+const formError = document.getElementById("formError");
+const analyzeBtn = form.querySelector('button[type="submit"]');
 
 const historyList = document.getElementById("historyList");
 const trustedList = document.getElementById("trustedList");
@@ -59,6 +61,22 @@ const heroLatestScore = document.getElementById("heroLatestScore");
 const heroLatestLevel = document.getElementById("heroLatestLevel");
 const heroHistoryCount = document.getElementById("heroHistoryCount");
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function newId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function showError(message) {
+  formError.textContent = message || "";
+  formError.classList.toggle("hidden", !message);
+}
+
 function readStorage(key, fallback) {
   try {
     const value = localStorage.getItem(key);
@@ -69,7 +87,11 @@ function readStorage(key, fallback) {
 }
 
 function writeStorage(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    showError("Could not save to browser storage (it may be full or disabled).");
+  }
 }
 
 function getSettings() {
@@ -109,6 +131,7 @@ function formatDate(dateString) {
   if (!dateString) return "-";
   const settings = getSettings();
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return String(dateString);
   return settings.localTimeToggle ? date.toLocaleString() : dateString;
 }
 
@@ -150,7 +173,7 @@ function renderResult(result) {
   emptyState.classList.add("hidden");
   resultContent.classList.remove("hidden");
 
-  riskBadge.textContent = result.riskLevel;
+  riskBadge.textContent = result.trusted ? `${result.riskLevel} · Trusted` : result.riskLevel;
   riskBadge.className = `risk-badge ${getRiskClass(result.riskLevel)}`;
   scoreValue.textContent = result.riskScore;
   resultUrl.textContent = result.url || "-";
@@ -174,10 +197,10 @@ function renderResult(result) {
   result.signals.forEach((signal) => {
     const li = document.createElement("li");
     li.innerHTML = `
-      <div class="signal-title">${signal.label}</div>
-      <div>${signal.reason}</div>
+      <div class="signal-title">${escapeHtml(signal.label)}</div>
+      <div>${escapeHtml(signal.reason)}</div>
       <div class="signal-meta">
-        Category: ${signal.category} · Severity: ${signal.severity} · Weight: +${signal.weight}
+        Category: ${escapeHtml(signal.category)} · Severity: ${escapeHtml(signal.severity)} · Weight: +${Number(signal.weight) || 0}
       </div>
     `;
     signalsList.appendChild(li);
@@ -204,13 +227,13 @@ function renderHistory() {
     wrapper.innerHTML = `
       <div class="stack-item-head">
         <div>
-          <div class="stack-title">${item.title || item.hostname || "Manual Scan"}</div>
-          <div class="stack-sub">${item.url || "-"}</div>
-          <div class="stack-sub">Score: ${item.riskScore} · Level: ${item.riskLevel} · ${formatDate(item.analyzedAt)}</div>
+          <div class="stack-title">${escapeHtml(item.title || item.hostname || "Manual Scan")}</div>
+          <div class="stack-sub">${escapeHtml(item.url || "-")}</div>
+          <div class="stack-sub">Score: ${Number(item.riskScore) || 0} · Level: ${escapeHtml(item.riskLevel)} · ${escapeHtml(formatDate(item.analyzedAt))}</div>
         </div>
         <div class="stack-actions">
-          <button class="small-btn" data-action="view" data-id="${item.id}">View</button>
-          <button class="small-btn" data-action="delete" data-id="${item.id}">Delete</button>
+          <button class="small-btn" data-action="view" data-id="${escapeHtml(item.id)}">View</button>
+          <button class="small-btn" data-action="delete" data-id="${escapeHtml(item.id)}">Delete</button>
         </div>
       </div>
     `;
@@ -238,12 +261,12 @@ function renderTrustedDomains() {
     wrapper.innerHTML = `
       <div class="stack-item-head">
         <div>
-          <div class="stack-title">${item.domain}</div>
-          <div class="stack-sub">${item.note || "No note"}</div>
-          <div class="stack-sub">Added: ${formatDate(item.createdAt)}</div>
+          <div class="stack-title">${escapeHtml(item.domain)}</div>
+          <div class="stack-sub">${escapeHtml(item.note || "No note")}</div>
+          <div class="stack-sub">Added: ${escapeHtml(formatDate(item.createdAt))}</div>
         </div>
         <div class="stack-actions">
-          <button class="small-btn" data-action="remove-trusted" data-id="${item.id}">Remove</button>
+          <button class="small-btn" data-action="remove-trusted" data-id="${escapeHtml(item.id)}">Remove</button>
         </div>
       </div>
     `;
@@ -291,6 +314,7 @@ function clearFormAndResult() {
   htmlInput.value = "";
   noteInput.value = "";
   currentResult = null;
+  showError("");
   resultContent.classList.add("hidden");
   emptyState.classList.remove("hidden");
   setRingScore(0);
@@ -298,26 +322,43 @@ function clearFormAndResult() {
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (analyzeBtn.disabled) return;
 
   const payload = {
     url: urlInput.value,
     text: textInput.value,
     html: htmlInput.value,
-    note: noteInput.value
+    note: noteInput.value,
+    trusted: getTrustedDomains().map((item) => item.domain)
   };
 
-  const response = await fetch("/api/analyze", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
+  if (!payload.url.trim() && !payload.text.trim() && !payload.html.trim()) {
+    showError("Enter a URL, website text, or HTML to analyze.");
+    return;
+  }
 
-  const result = await response.json();
-  renderResult(result);
-  saveResultToHistory(result);
-  switchView("dashboard");
+  showError("");
+  analyzeBtn.disabled = true;
+  analyzeBtn.textContent = "Analyzing...";
+
+  try {
+    const response = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Server error (${response.status})`);
+
+    renderResult(result);
+    saveResultToHistory(result);
+    switchView("dashboard");
+  } catch (err) {
+    showError(err.message || "Could not reach the analysis server.");
+  } finally {
+    analyzeBtn.disabled = false;
+    analyzeBtn.textContent = "Analyze";
+  }
 });
 
 loadExampleBtn.addEventListener("click", fillExample);
@@ -374,7 +415,7 @@ trustedForm.addEventListener("submit", (e) => {
   if (exists) return;
 
   trusted.unshift({
-    id: crypto.randomUUID(),
+    id: newId(),
     domain,
     note,
     createdAt: new Date().toISOString()
@@ -409,7 +450,7 @@ saveTrustedBtn.addEventListener("click", () => {
   if (exists) return;
 
   trusted.unshift({
-    id: crypto.randomUUID(),
+    id: newId(),
     domain: currentResult.hostname,
     note: currentResult.note || "Saved from analysis result",
     createdAt: new Date().toISOString()
